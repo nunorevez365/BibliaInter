@@ -1,0 +1,71 @@
+workflows:
+  android-apk-debug:
+    name: Android APK (Instalável Direto / Debug)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 24
+      java: 21
+    scripts:
+      - name: Instalar dependências Node.js
+        script: |
+          npm install
+      - name: Compilar aplicação Web (Vite -> dist/)
+        script: |
+          npm run build
+      - name: Gerar e sincronizar projeto Android (Capacitor)
+        script: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+      - name: Configurar SDK Android e aceitar licenças
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+      - name: Compilar APK instalável (assembleDebug)
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+    artifacts:
+      - android/app/build/outputs/apk/debug/*.apk
+
+  android-apk-release:
+    name: Android APK & AAB Assinados (Release / Google Play)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      android_signing:
+        - keystore_reference
+      node: 24
+      java: 21
+    scripts:
+      - name: Instalar dependências Node.js
+        script: |
+          npm install
+      - name: Compilar aplicação Web (Vite -> dist/)
+        script: |
+          npm run build
+      - name: Gerar e sincronizar projeto Android (Capacitor)
+        script: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+      - name: Configurar SDK Android e aceitar licenças
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+      - name: Compilar APK e AAB assinados
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="$CM_KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$CM_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$CM_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$CM_KEY_PASSWORD"
+    artifacts:
+      - android/app/build/outputs/apk/release/*.apk
+      - android/app/build/outputs/bundle/release/*.aab

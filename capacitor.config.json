@@ -1,0 +1,11 @@
+{
+  "appId": "pt.manual.interlinear",
+  "appName": "Manual Interlinear Bíblico",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#FBF9F5"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
