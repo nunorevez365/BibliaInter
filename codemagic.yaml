@@ -21,8 +21,12 @@ workflows:
           npx cap sync android
       - name: Configurar SDK Android e aceitar licenças
         script: |
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          ANDROID_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "sdk.dir=$ANDROID_DIR" > "$CM_BUILD_DIR/android/local.properties"
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_DIR/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDKMANAGER" ]; then
+            (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
       - name: Compilar APK instalável (assembleDebug)
         script: |
           cd android
@@ -55,8 +59,12 @@ workflows:
           npx cap sync android
       - name: Configurar SDK Android e aceitar licenças
         script: |
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          ANDROID_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "sdk.dir=$ANDROID_DIR" > "$CM_BUILD_DIR/android/local.properties"
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_DIR/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDKMANAGER" ]; then
+            (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
       - name: Compilar APK e AAB assinados
         script: |
           cd android
