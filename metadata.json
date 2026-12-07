@@ -1,0 +1,6 @@
+{
+  "name": "Manual Interlinear Bíblico",
+  "description": "Manual de consulta bíblica interlinear 100% offline em hebraico massorético e grego koiné, otimizado para leitura, estudo lexical e impressão em papel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
