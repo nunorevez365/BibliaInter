@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_BOOKS } from './data/defaultBooks';
+import { BIBLE_CANON } from './data/bibleCanon';
 import type { AppPreferences, Book, StudyNotesMap } from './types/bible';
 import {
   loadCustomBooks,
@@ -11,23 +12,51 @@ import {
   savePreferences,
   upsertCustomBooks,
 } from './utils/storage';
+import { loadFullOfflineBook } from './utils/bibleLoader';
 import { normalizeSearchText, verseMatchesQuery } from './utils/search';
-import { CloseIcon, MoonIcon, PrinterIcon, SearchIcon, SunIcon } from './components/Icons';
+import {
+  BookOpenIcon,
+  CloseIcon,
+  LexiconIcon,
+  LibraryIcon,
+  MoonIcon,
+  PrinterIcon,
+  SearchIcon,
+  SlidersIcon,
+  SunIcon,
+} from './components/Icons';
 import { VerseBlock } from './components/VerseBlock';
 import { LexiconView } from './components/LexiconView';
 import { DataManagerView } from './components/DataManagerView';
+import appLogo from './assets/images/app_logo_emblem_1796852568739.jpg';
 
 type ActiveTab = 'leitura' | 'lexico' | 'dados';
 type SearchScope = 'chapter' | 'library';
 
 export default function App() {
   const [customBooks, setCustomBooks] = useState<Book[]>(() => loadCustomBooks());
+  const [loadedFullBooks, setLoadedFullBooks] = useState<Record<string, Book>>({});
+  const [loadingBookId, setLoadingBookId] = useState<string | null>(null);
   const [notes, setNotes] = useState<StudyNotesMap>(() => loadNotes());
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
 
+  const baseBooks = useMemo(
+    () => DEFAULT_BOOKS.map((b) => loadedFullBooks[b.id] ?? b),
+    [loadedFullBooks]
+  );
+
   const allBooks = useMemo(
-    () => mergeBooks(DEFAULT_BOOKS, customBooks),
-    [customBooks]
+    () => mergeBooks(baseBooks, customBooks),
+    [baseBooks, customBooks]
+  );
+
+  const otBooks = useMemo(
+    () => allBooks.filter((b) => b.testament === 'AT'),
+    [allBooks]
+  );
+  const ntBooks = useMemo(
+    () => allBooks.filter((b) => b.testament === 'NT'),
+    [allBooks]
   );
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('leitura');
@@ -37,14 +66,39 @@ export default function App() {
   const [searchScope, setSearchScope] = useState<SearchScope>('chapter');
   const [lexiconFilter, setLexiconFilter] = useState<string>('');
   const [pendingScrollVerse, setPendingScrollVerse] = useState<number | null>(null);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState<boolean>(false);
 
-  // Sync dark class on <html> element
+  // Load the complete local offline JSON (all chapters & verses) for the active book
+  useEffect(() => {
+    if (loadedFullBooks[selectedBookId]) {
+      setLoadingBookId(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingBookId(selectedBookId);
+    loadFullOfflineBook(selectedBookId).then((fullBook) => {
+      if (cancelled) return;
+      if (fullBook) {
+        setLoadedFullBooks((prev) => ({ ...prev, [selectedBookId]: fullBook }));
+      }
+      setLoadingBookId((curr) => (curr === selectedBookId ? null : curr));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBookId, loadedFullBooks]);
+
+  // Sync dark class & Android status bar theme color
   useEffect(() => {
     const root = document.documentElement;
     if (preferences.theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', preferences.theme === 'dark' ? '#11100F' : '#FBF9F5');
     }
     savePreferences(preferences);
   }, [preferences]);
@@ -119,12 +173,34 @@ export default function App() {
     return results;
   }, [allBooks, searchScope, normalizedQuery]);
 
+  const currentBookCanonMeta = useMemo(
+    () => BIBLE_CANON.find((c) => c.id === currentBook?.id),
+    [currentBook]
+  );
+
+  const availableChapterNums = useMemo(() => {
+    if (!currentBook) return [1];
+    const total = currentBookCanonMeta?.totalChapters ?? 0;
+    const nums = new Set<number>(currentBook.chapters.map((c) => c.chapter));
+    for (let i = 1; i <= total; i++) nums.add(i);
+    return Array.from(nums).sort((a, b) => a - b);
+  }, [currentBook, currentBookCanonMeta]);
+
   function handleSelectBook(bookId: string) {
     setSelectedBookId(bookId);
-    const nextBook = allBooks.find((b) => b.id === bookId);
-    if (nextBook && nextBook.chapters[0]) {
-      setSelectedChapterNum(nextBook.chapters[0].chapter);
-    }
+    setSelectedChapterNum(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleOpenBookFromCatalog(bookId: string, chapterNum?: number) {
+    const targetBook = allBooks.find((b) => b.id === bookId);
+    if (!targetBook) return;
+    setSelectedBookId(targetBook.id);
+    setSelectedChapterNum(chapterNum ?? 1);
+    setSearchQuery('');
+    setSearchScope('chapter');
+    setActiveTab('leitura');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function handleSaveNote(noteKey: string, value: string) {
@@ -194,29 +270,37 @@ export default function App() {
     }
   }
 
-  const chapterNoteKey = currentBook && currentChapter
-    ? `${currentBook.id}:${currentChapter.chapter}:chapter`
-    : '';
+  const chapterNoteKey =
+    currentBook && currentChapter
+      ? `${currentBook.id}:${currentChapter.chapter}:chapter`
+      : '';
   const chapterNote = chapterNoteKey ? notes[chapterNoteKey] ?? '' : '';
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917] transition-colors duration-150 dark:bg-[#11100F] dark:text-[#F2EFE9]">
-      {/* Strict 3-Zone Top Navigation Bar (Hidden on Print) */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#DFD8CC] bg-[#FBF9F5]/95 backdrop-blur-xs dark:border-[#2E2B27] dark:bg-[#11100F]/95">
-        <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-6 px-5 py-3.5">
-          {/* Zone 1: Single-element Brand Wordmark */}
+    <div className="min-h-screen w-full overflow-x-clip bg-[#FBF9F5] text-[#1C1917] transition-colors duration-150 dark:bg-[#11100F] dark:text-[#F2EFE9]">
+      {/* Responsive Top Navigation Bar (Compact on Android/Mobile, Full 3-Zone on Desktop, Hidden on Print) */}
+      <header className="no-print pt-safe sticky top-0 z-30 w-full border-b border-[#DFD8CC] bg-[#FBF9F5]/95 backdrop-blur-xs dark:border-[#2E2B27] dark:bg-[#11100F]/95">
+        <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-3 px-4 py-2.5 sm:px-5 sm:py-3.5">
+          {/* Zone 1: Brand Emblem + Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('leitura')}
-            className="font-editorial cursor-pointer whitespace-nowrap shrink-0 text-lg font-bold tracking-tight text-[#1C1917] dark:text-[#F2EFE9]"
+            className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
           >
-            Manual Interlinear
+            <img
+              src={appLogo}
+              alt="Logotipo Manual Interlinear Bíblico"
+              className="h-8 w-8 shrink-0 rounded-md border border-[#C6A75E]/50 object-cover sm:h-9 sm:w-9"
+            />
+            <span className="font-editorial truncate text-base font-bold tracking-tight text-[#1C1917] sm:text-lg dark:text-[#F2EFE9]">
+              Manual Interlinear
+            </span>
           </button>
 
-          {/* Zone 2: Clean single-line text navigation links */}
+          {/* Zone 2: Desktop Navigation Links (Mobile uses Fixed Bottom Tab Bar) */}
           <nav
             aria-label="Secções principais"
-            className="flex items-center gap-6 text-sm font-medium"
+            className="hidden items-center gap-6 text-sm font-medium md:flex"
           >
             <button
               type="button"
@@ -249,19 +333,21 @@ export default function App() {
                   : 'border-transparent text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-stone-100'
               }`}
             >
-              Backup e Importação
+              Livros e Backup
             </button>
           </nav>
 
-          {/* Zone 3: Primary CTA */}
+          {/* Zone 3: Print CTA (Compact on Mobile, Full Label on Desktop) */}
           <div className="shrink-0">
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-md bg-[#1C1917] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#34302C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:bg-[#F2EFE9] dark:text-[#11100F] dark:hover:bg-[#DDD7CD]"
+              aria-label="Imprimir Capítulo ou Guardar PDF"
+              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#34302C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] sm:gap-2 sm:px-3.5 sm:py-2 dark:bg-[#F2EFE9] dark:text-[#11100F] dark:hover:bg-[#DDD7CD]"
             >
-              <PrinterIcon className="h-4 w-4" />
-              <span>Imprimir Capítulo / PDF</span>
+              <PrinterIcon className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">Imprimir Capítulo / PDF</span>
             </button>
           </div>
         </div>
@@ -273,60 +359,95 @@ export default function App() {
           aria-label="Controlos de leitura e pesquisa"
           className="no-print border-b border-[#DFD8CC] bg-[#F4EFE6] dark:border-[#2E2B27] dark:bg-[#171513]"
         >
-          <div className="mx-auto max-w-[1160px] px-5 py-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Book Selector */}
+          <div className="mx-auto max-w-[1160px] px-4 py-3 sm:px-5">
+            {/* Row 1 on Mobile: Book + Chapter side-by-side; Inline flex row on Desktop */}
+            <div className="grid grid-cols-12 gap-2 md:flex md:flex-wrap md:items-center md:gap-2.5">
+              {/* Book Selector grouped by Testament */}
               <select
                 aria-label="Selecionar Livro"
                 value={currentBook.id}
                 onChange={(e) => handleSelectBook(e.target.value)}
-                className="min-h-[38px] cursor-pointer rounded-md border border-[#D4CBBF] bg-white px-3 py-1.5 text-sm font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
+                className="col-span-7 min-h-[44px] w-full min-w-0 cursor-pointer rounded-md border border-[#D4CBBF] bg-white px-2.5 py-1.5 text-sm font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none md:min-h-[38px] md:w-auto md:px-3 dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
               >
-                {allBooks.map((book) => (
-                  <option key={book.id} value={book.id}>
-                    {book.name} ({book.testament})
-                  </option>
-                ))}
+                {otBooks.length > 0 && (
+                  <optgroup label={`Antigo Testamento (${otBooks.length} livros · Hebraico/Aramaico)`}>
+                    {otBooks.map((book) => (
+                      <option key={book.id} value={book.id}>
+                        {book.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {ntBooks.length > 0 && (
+                  <optgroup label={`Novo Testamento (${ntBooks.length} livros · Grego)`}>
+                    {ntBooks.map((book) => (
+                      <option key={book.id} value={book.id}>
+                        {book.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
 
-              {/* Chapter Selector */}
+              {/* Chapter Selector (Shows all chapters 1..N of the selected book) */}
               <select
                 aria-label="Selecionar Capítulo"
-                value={currentChapter.chapter}
-                onChange={(e) => setSelectedChapterNum(Number(e.target.value))}
-                className="min-h-[38px] cursor-pointer rounded-md border border-[#D4CBBF] bg-white px-3 py-1.5 text-sm font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
+                value={selectedChapterNum}
+                onChange={(e) => {
+                  setSelectedChapterNum(Number(e.target.value));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="col-span-5 min-h-[44px] w-full min-w-0 cursor-pointer rounded-md border border-[#D4CBBF] bg-white px-2.5 py-1.5 text-sm font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none md:min-h-[38px] md:w-auto md:px-3 dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
               >
-                {currentBook.chapters.map((ch) => (
-                  <option key={ch.chapter} value={ch.chapter}>
-                    Capítulo {ch.chapter}
+                {availableChapterNums.map((chNum) => (
+                  <option key={chNum} value={chNum}>
+                    Cap. {chNum}
                   </option>
                 ))}
               </select>
 
-              {/* Instant Local Search */}
-              <div className="relative min-w-[220px] flex-1">
-                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E] dark:text-stone-400" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Pesquisar português, transliteração ou Strong (ex: H430, G3056, luz)..."
-                  className="min-h-[38px] w-full rounded-md border border-[#D4CBBF] bg-white py-1.5 pl-9 pr-8 text-sm text-[#1C1917] placeholder:text-stone-400 focus:border-[#1E3A8A] focus:outline-none dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Limpar pesquisa"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-white"
-                  >
-                    <CloseIcon className="h-3.5 w-3.5" />
-                  </button>
-                )}
+              {/* Row 2 on Mobile: Search Input + Collapsible Reading Options Toggle */}
+              <div className="col-span-12 flex items-center gap-2 md:contents">
+                <div className="relative min-w-0 flex-1 md:min-w-[220px]">
+                  <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E] dark:text-stone-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Pesquisar palavra, transliteração ou Strong..."
+                    className="min-h-[44px] w-full rounded-md border border-[#D4CBBF] bg-white py-1.5 pl-9 pr-8 text-sm text-[#1C1917] placeholder:text-stone-400 focus:border-[#1E3A8A] focus:outline-none md:min-h-[38px] dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Limpar pesquisa"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer p-1.5 text-[#57534E] hover:text-[#1C1917] dark:text-stone-400 dark:hover:text-white"
+                    >
+                      <CloseIcon className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Mobile-only Options Toggle Button */}
+                <button
+                  type="button"
+                  onClick={() => setMobileOptionsOpen((prev) => !prev)}
+                  aria-expanded={mobileOptionsOpen}
+                  aria-label="Opções de leitura e letra"
+                  className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors md:hidden ${
+                    mobileOptionsOpen
+                      ? 'border-[#1C1917] bg-[#1C1917] text-[#FBF9F5] dark:border-[#F2EFE9] dark:bg-[#F2EFE9] dark:text-[#11100F]'
+                      : 'border-[#D4CBBF] bg-white text-[#1C1917] dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]'
+                  }`}
+                >
+                  <SlidersIcon className="h-4 w-4 shrink-0" />
+                  <span>Opções</span>
+                </button>
               </div>
 
-              {/* Font Size Controls */}
-              <div className="flex items-center rounded-md border border-[#D4CBBF] bg-white dark:border-[#302C28] dark:bg-[#1E1C19]">
+              {/* Desktop Inline Font Size Controls */}
+              <div className="hidden items-center rounded-md border border-[#D4CBBF] bg-white md:flex dark:border-[#302C28] dark:bg-[#1E1C19]">
                 <button
                   type="button"
                   onClick={() => adjustFontScale(-0.1)}
@@ -350,7 +471,7 @@ export default function App() {
                 </button>
               </div>
 
-              {/* High-Contrast Light / Dark Toggle */}
+              {/* Desktop Inline High-Contrast Light / Dark Toggle */}
               <button
                 type="button"
                 onClick={() =>
@@ -360,7 +481,7 @@ export default function App() {
                   }))
                 }
                 aria-label="Alternar modo claro e escuro"
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#D4CBBF] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EAE2D6] dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9] dark:hover:bg-[#2A2723]"
+                className="hidden min-h-[38px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#D4CBBF] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EAE2D6] md:inline-flex dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9] dark:hover:bg-[#2A2723]"
               >
                 {preferences.theme === 'dark' ? (
                   <>
@@ -376,94 +497,159 @@ export default function App() {
               </button>
             </div>
 
-            {/* Secondary Compact Reading Options Row */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E6DFD3] pt-2.5 text-xs dark:border-[#262320]">
-              <div className="flex flex-wrap items-center gap-4 text-[#57534E] dark:text-stone-400">
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={preferences.showTranslit}
-                    onChange={(e) =>
-                      setPreferences((p) => ({ ...p, showTranslit: e.target.checked }))
-                    }
-                    className="accent-[#1E3A8A]"
-                  />
-                  <span>Transliteração</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={preferences.showStrong}
-                    onChange={(e) =>
-                      setPreferences((p) => ({ ...p, showStrong: e.target.checked }))
-                    }
-                    className="accent-[#1E3A8A]"
-                  />
-                  <span>Strong</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={preferences.showMorph}
-                    onChange={(e) =>
-                      setPreferences((p) => ({ ...p, showMorph: e.target.checked }))
-                    }
-                    className="accent-[#1E3A8A]"
-                  />
-                  <span>Morfologia</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={preferences.showAlmeida}
-                    onChange={(e) =>
-                      setPreferences((p) => ({ ...p, showAlmeida: e.target.checked }))
-                    }
-                    className="accent-[#1E3A8A]"
-                  />
-                  <span>Tradução Almeida</span>
-                </label>
-              </div>
-
-              {searchQuery.trim() && (
-                <div className="flex items-center gap-1 rounded border border-[#D4CBBF] bg-white p-0.5 dark:border-[#302C28] dark:bg-[#1E1C19]">
+            {/* Collapsible Mobile Options Panel + Always-Visible Desktop Secondary Options Row */}
+            <div
+              className={`${
+                mobileOptionsOpen ? 'mt-3 block' : 'hidden'
+              } border-t border-[#E6DFD3] pt-3 text-xs md:mt-2.5 md:block md:pt-2.5 dark:border-[#262320]`}
+            >
+              {/* Mobile-only Font & Theme row inside collapsible drawer */}
+              <div className="mb-3 flex items-center justify-between gap-2 md:hidden">
+                <div className="flex items-center rounded-md border border-[#D4CBBF] bg-white dark:border-[#302C28] dark:bg-[#1E1C19]">
                   <button
                     type="button"
-                    onClick={() => setSearchScope('chapter')}
-                    className={`cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium ${
-                      searchScope === 'chapter'
-                        ? 'bg-[#1C1917] text-white dark:bg-[#F2EFE9] dark:text-[#11100F]'
-                        : 'text-[#57534E] dark:text-stone-400'
-                    }`}
+                    onClick={() => adjustFontScale(-0.1)}
+                    aria-label="Diminuir tamanho da letra"
+                    className="min-h-[42px] cursor-pointer px-3.5 text-sm font-semibold text-[#1C1917] dark:text-[#F2EFE9]"
                   >
-                    Capítulo atual ({chapterVerses.length})
+                    A−
                   </button>
+                  <span className="border-x border-[#EBE5DA] px-2.5 font-mono-ref text-xs text-[#57534E] dark:border-[#2E2B27] dark:text-stone-400">
+                    {Math.round(preferences.fontScale * 100)}%
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setSearchScope('library')}
-                    className={`cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium ${
-                      searchScope === 'library'
-                        ? 'bg-[#1C1917] text-white dark:bg-[#F2EFE9] dark:text-[#11100F]'
-                        : 'text-[#57534E] dark:text-stone-400'
-                    }`}
+                    onClick={() => adjustFontScale(0.1)}
+                    aria-label="Aumentar tamanho da letra"
+                    className="min-h-[42px] cursor-pointer px-3.5 text-sm font-semibold text-[#1C1917] dark:text-[#F2EFE9]"
                   >
-                    Toda a biblioteca
+                    A+
                   </button>
                 </div>
-              )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreferences((prev) => ({
+                      ...prev,
+                      theme: prev.theme === 'dark' ? 'light' : 'dark',
+                    }))
+                  }
+                  className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-md border border-[#D4CBBF] bg-white px-3.5 text-xs font-medium text-[#1C1917] dark:border-[#302C28] dark:bg-[#1E1C19] dark:text-[#F2EFE9]"
+                >
+                  {preferences.theme === 'dark' ? (
+                    <>
+                      <SunIcon className="h-4 w-4" />
+                      <span>Modo Claro</span>
+                    </>
+                  ) : (
+                    <>
+                      <MoonIcon className="h-4 w-4" />
+                      <span>Modo Escuro</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[#57534E] md:flex md:flex-wrap md:items-center md:gap-4 dark:text-stone-400">
+                  <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-2 md:min-h-0 md:gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={preferences.showTranslit}
+                      onChange={(e) =>
+                        setPreferences((p) => ({ ...p, showTranslit: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#1E3A8A] md:h-3.5 md:w-3.5"
+                    />
+                    <span>Transliteração</span>
+                  </label>
+                  <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-2 md:min-h-0 md:gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={preferences.showStrong}
+                      onChange={(e) =>
+                        setPreferences((p) => ({ ...p, showStrong: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#1E3A8A] md:h-3.5 md:w-3.5"
+                    />
+                    <span>Strong</span>
+                  </label>
+                  <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-2 md:min-h-0 md:gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={preferences.showMorph}
+                      onChange={(e) =>
+                        setPreferences((p) => ({ ...p, showMorph: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#1E3A8A] md:h-3.5 md:w-3.5"
+                    />
+                    <span>Morfologia</span>
+                  </label>
+                  <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-2 md:min-h-0 md:gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={preferences.showAlmeida}
+                      onChange={(e) =>
+                        setPreferences((p) => ({ ...p, showAlmeida: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#1E3A8A] md:h-3.5 md:w-3.5"
+                    />
+                    <span>Tradução Almeida</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 md:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('dados')}
+                    className="cursor-pointer py-1 text-xs font-medium text-[#1E3A8A] underline-offset-2 hover:underline dark:text-blue-300"
+                  >
+                    {allBooks.length} livros carregados · Catálogo dos 66 livros →
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {/* Search Scope Switcher (Visible whenever user types a search query) */}
+            {searchQuery.trim() && (
+              <div className="mt-2.5 flex items-center gap-1 rounded border border-[#D4CBBF] bg-white p-0.5 sm:inline-flex dark:border-[#302C28] dark:bg-[#1E1C19]">
+                <button
+                  type="button"
+                  onClick={() => setSearchScope('chapter')}
+                  className={`min-h-[34px] flex-1 cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium sm:min-h-0 sm:flex-none ${
+                    searchScope === 'chapter'
+                      ? 'bg-[#1C1917] text-white dark:bg-[#F2EFE9] dark:text-[#11100F]'
+                      : 'text-[#57534E] dark:text-stone-400'
+                  }`}
+                >
+                  Capítulo atual ({chapterVerses.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchScope('library')}
+                  className={`min-h-[34px] flex-1 cursor-pointer whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium sm:min-h-0 sm:flex-none ${
+                    searchScope === 'library'
+                      ? 'bg-[#1C1917] text-white dark:bg-[#F2EFE9] dark:text-[#11100F]'
+                      : 'text-[#57534E] dark:text-stone-400'
+                  }`}
+                >
+                  Toda a biblioteca
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
 
-      {/* Main Views */}
-      <main>
+      {/* Main Views (Extra bottom padding on mobile for fixed Bottom Tab Bar) */}
+      <main className="pb-24 md:pb-8">
         {activeTab === 'leitura' && currentBook && currentChapter && (
-          <div className="print-container mx-auto max-w-[1160px] px-5 py-8">
+          <div className="print-container mx-auto max-w-[1160px] px-4 py-6 sm:px-5 sm:py-8">
             {/* Editorial Chapter Header (Also serves as crisp Print Title Header) */}
-            <div className="border-b border-[#DFD8CC] pb-5 dark:border-[#2E2B27]">
+            <div className="border-b border-[#DFD8CC] pb-4 sm:pb-5 dark:border-[#2E2B27]">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] dark:text-stone-400">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>
                     {currentBook.testament === 'AT'
                       ? 'Antigo Testamento'
@@ -472,10 +658,10 @@ export default function App() {
                   <span aria-hidden="true">·</span>
                   <span>
                     {currentBook.language === 'grego'
-                      ? 'Grego Koiné (esquerda → direita)'
+                      ? 'Grego Koiné (LTR)'
                       : currentBook.language === 'aramaico'
-                        ? 'Aramaico Bíblico (direita → esquerda)'
-                        : 'Hebraico Massorético (direita → esquerda)'}
+                        ? 'Aramaico Bíblico (RTL)'
+                        : 'Hebraico Massorético (RTL)'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
@@ -495,10 +681,10 @@ export default function App() {
                 </span>
               </div>
 
-              <h1 className="font-editorial mt-2 text-3xl font-semibold tracking-tight text-balance text-[#1C1917] sm:text-4xl dark:text-[#F2EFE9]">
+              <h1 className="font-editorial mt-2 text-2xl font-semibold tracking-tight text-balance text-[#1C1917] sm:text-4xl dark:text-[#F2EFE9]">
                 {currentBook.name} {currentChapter.chapter}
                 {currentChapter.title && (
-                  <span className="ml-3 font-normal text-[#57534E] dark:text-stone-400">
+                  <span className="ml-2 font-normal text-[#57534E] sm:ml-3 dark:text-stone-400">
                     — {currentChapter.title}
                   </span>
                 )}
@@ -522,7 +708,7 @@ export default function App() {
                         key={`${m.book.id}-${m.chapter}-${m.verseNum}`}
                         className="flex flex-col gap-1.5 p-4 sm:flex-row sm:items-baseline sm:justify-between"
                       >
-                        <div>
+                        <div className="min-w-0">
                           <button
                             type="button"
                             onClick={() => handleJumpToVerse(m.book.id, m.chapter, m.verseNum)}
@@ -546,7 +732,7 @@ export default function App() {
               <>
                 {/* Search status notice */}
                 {normalizedQuery && (
-                  <div className="no-print mt-4 flex items-center justify-between text-xs text-[#57534E] dark:text-stone-400">
+                  <div className="no-print mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] dark:text-stone-400">
                     <span>
                       A mostrar {chapterVerses.length} de {currentChapter.verses.length} versículos correspondentes a «{searchQuery}».
                     </span>
@@ -561,8 +747,12 @@ export default function App() {
                 )}
 
                 {/* Verses List */}
-                {chapterVerses.length === 0 ? (
-                  <div className="my-12 rounded-md border border-[#DFD8CC] bg-white p-10 text-center text-sm text-[#57534E] dark:border-[#2E2B27] dark:bg-[#161412] dark:text-stone-400">
+                {loadingBookId === currentBook.id && currentChapter.chapter !== selectedChapterNum ? (
+                  <div className="my-10 rounded-md border border-[#DFD8CC] bg-white p-8 text-center text-sm text-[#57534E] dark:border-[#2E2B27] dark:bg-[#161412] dark:text-stone-400">
+                    A abrir {currentBook.name} {selectedChapterNum} a partir do armazenamento offline...
+                  </div>
+                ) : chapterVerses.length === 0 ? (
+                  <div className="my-10 rounded-md border border-[#DFD8CC] bg-white p-8 text-center text-sm text-[#57534E] dark:border-[#2E2B27] dark:bg-[#161412] dark:text-stone-400">
                     Nenhum versículo em {currentBook.name} {currentChapter.chapter} corresponde a «{searchQuery}».
                   </div>
                 ) : (
@@ -585,9 +775,46 @@ export default function App() {
                   </div>
                 )}
 
+                {/* Previous / Next Chapter Navigation (Mobile & Desktop) */}
+                {availableChapterNums.length > 1 && (
+                  <div className="no-print mt-6 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={selectedChapterNum <= availableChapterNums[0]}
+                      onClick={() => {
+                        const idx = availableChapterNums.indexOf(selectedChapterNum);
+                        if (idx > 0) {
+                          setSelectedChapterNum(availableChapterNums[idx - 1]);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      className="min-h-[42px] cursor-pointer rounded-md border border-[#DFD8CC] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F4EFE6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#2E2B27] dark:bg-[#1A1816] dark:text-[#F2EFE9]"
+                    >
+                      ← Cap. anterior
+                    </button>
+                    <span className="font-mono-ref text-xs text-[#57534E] dark:text-stone-400">
+                      {currentBook.name} {selectedChapterNum}/{availableChapterNums[availableChapterNums.length - 1]}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={selectedChapterNum >= availableChapterNums[availableChapterNums.length - 1]}
+                      onClick={() => {
+                        const idx = availableChapterNums.indexOf(selectedChapterNum);
+                        if (idx >= 0 && idx < availableChapterNums.length - 1) {
+                          setSelectedChapterNum(availableChapterNums[idx + 1]);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      className="min-h-[42px] cursor-pointer rounded-md border border-[#DFD8CC] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F4EFE6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#2E2B27] dark:bg-[#1A1816] dark:text-[#F2EFE9]"
+                    >
+                      Cap. seguinte →
+                    </button>
+                  </div>
+                )}
+
                 {/* Chapter-level General Study Notes */}
                 <section
-                  className={`verse-block mt-8 rounded-md border border-[#DFD8CC] bg-[#F4EFE6]/60 p-5 dark:border-[#2E2B27] dark:bg-[#161412] ${
+                  className={`verse-block mt-8 rounded-md border border-[#DFD8CC] bg-[#F4EFE6]/60 p-4 sm:p-5 dark:border-[#2E2B27] dark:bg-[#161412] ${
                     chapterNote.trim() ? '' : 'no-print'
                   }`}
                 >
@@ -602,7 +829,7 @@ export default function App() {
                     className="no-print mt-2.5 w-full resize-y rounded border border-[#DFD8CC] bg-white p-3 text-sm text-[#1C1917] placeholder:text-stone-400 focus:border-[#1E3A8A] focus:outline-none dark:border-[#2E2B27] dark:bg-[#11100F] dark:text-[#F2EFE9]"
                   />
                   {chapterNote.trim() && (
-                    <p className="print-only hidden mt-2 whitespace-pre-wrap text-sm text-black">
+                    <p className="print-only mt-2 hidden whitespace-pre-wrap text-sm text-black">
                       {chapterNote}
                     </p>
                   )}
@@ -630,12 +857,13 @@ export default function App() {
             onImportData={handleImportData}
             onRemoveCustomBook={handleRemoveCustomBook}
             onClearAllNotes={() => setNotes({})}
+            onOpenBook={handleOpenBookFromCatalog}
           />
         )}
       </main>
 
-      {/* Quiet Editorial Footer (Hidden on Print) */}
-      <footer className="no-print mt-12 border-t border-[#DFD8CC] py-6 dark:border-[#2E2B27]">
+      {/* Quiet Editorial Footer (Desktop only; Hidden on Mobile & Print) */}
+      <footer className="no-print hidden border-t border-[#DFD8CC] py-6 md:block dark:border-[#2E2B27]">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-5 text-xs text-[#57534E] dark:text-stone-400">
           <span>
             Manual Interlinear Bíblico · Hebraico Massorético (WLC) e Grego Koiné · Referência Almeida Clássica
@@ -646,7 +874,7 @@ export default function App() {
               onClick={() => setActiveTab('dados')}
               className="cursor-pointer hover:text-[#1C1917] hover:underline dark:hover:text-stone-200"
             >
-              Exportar / Importar JSON
+              Catálogo 66 Livros / Backup
             </button>
             <button
               type="button"
@@ -658,6 +886,62 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Native-Style Fixed Bottom Tab Bar for Android / Mobile Touchscreens (Hidden on Desktop & Print) */}
+      <nav
+        aria-label="Navegação inferior"
+        className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#DFD8CC] bg-[#FBF9F5]/95 backdrop-blur-xs md:hidden dark:border-[#2E2B27] dark:bg-[#11100F]/95"
+      >
+        <div className="grid grid-cols-3">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('leitura');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+              activeTab === 'leitura'
+                ? 'text-[#1C1917] dark:text-[#F2EFE9]'
+                : 'text-[#78716C] dark:text-stone-400'
+            }`}
+          >
+            <BookOpenIcon className="h-5 w-5" />
+            <span>Leitura</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('lexico');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+              activeTab === 'lexico'
+                ? 'text-[#1C1917] dark:text-[#F2EFE9]'
+                : 'text-[#78716C] dark:text-stone-400'
+            }`}
+          >
+            <LexiconIcon className="h-5 w-5" />
+            <span>Strong</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('dados');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors ${
+              activeTab === 'dados'
+                ? 'text-[#1C1917] dark:text-[#F2EFE9]'
+                : 'text-[#78716C] dark:text-stone-400'
+            }`}
+          >
+            <LibraryIcon className="h-5 w-5" />
+            <span>Livros ({allBooks.length}/66)</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

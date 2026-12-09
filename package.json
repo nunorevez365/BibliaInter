@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "android:init": "npx cap add android",
-    "android:sync": "npm run build && npx cap sync android"
+    "android:sync": "npm run build && npx cap sync android",
+    "bible:build": "node scripts/build-full-bible.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",

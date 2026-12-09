@@ -32,11 +32,11 @@ export function VerseBlock({
   return (
     <article
       id={`v-${book.id}-${chapterNum}-${verse.num}`}
-      className="verse-block border-b border-[#DFD8CC] py-6 dark:border-[#2E2B27]"
+      className="verse-block border-b border-[#DFD8CC] py-5 sm:py-6 dark:border-[#2E2B27]"
     >
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <div className="flex items-baseline gap-2.5">
-          <span className="font-editorial text-lg font-semibold tabular-nums text-[#1C1917] dark:text-[#F2EFE9]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="font-editorial text-base sm:text-lg font-semibold tabular-nums text-[#1C1917] dark:text-[#F2EFE9]">
             {book.name} {chapterNum}:{verse.num}
           </span>
           <span className="text-xs text-[#57534E] dark:text-stone-400">
@@ -47,11 +47,11 @@ export function VerseBlock({
         <button
           type="button"
           onClick={() => setIsEditingNote((prev) => !prev)}
-          className="no-print inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-md border border-[#DFD8CC] bg-[#F4EFE6] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EAE2D6] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3A8A] dark:border-[#2E2B27] dark:bg-[#1A1816] dark:text-stone-200 dark:hover:bg-[#24211E]"
+          className="no-print inline-flex min-h-[40px] sm:min-h-[34px] cursor-pointer items-center gap-1.5 rounded-md border border-[#DFD8CC] bg-[#F4EFE6] px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EAE2D6] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E3A8A] dark:border-[#2E2B27] dark:bg-[#1A1816] dark:text-stone-200 dark:hover:bg-[#24211E]"
         >
-          <NoteIcon className="h-3.5 w-3.5" />
+          <NoteIcon className="h-3.5 w-3.5 shrink-0" />
           <span className="whitespace-nowrap">
-            {isEditingNote ? 'Fechar nota' : hasNote ? 'Editar nota' : 'Adicionar nota'}
+            {isEditingNote ? 'Fechar nota' : hasNote ? 'Editar nota' : 'Nota'}
           </span>
         </button>
       </div>
@@ -59,7 +59,7 @@ export function VerseBlock({
       {/* Interlinear Word Flow respecting original script direction (RTL Hebrew / LTR Greek) */}
       <div
         dir={book.direction}
-        className="mb-4 flex flex-wrap gap-2"
+        className="mb-3.5 sm:mb-4 flex flex-wrap gap-1.5 sm:gap-2"
       >
         {verse.words.map((word, idx) => (
           <WordCard
@@ -75,7 +75,7 @@ export function VerseBlock({
 
       {/* Classical Almeida Fluid Reference Translation */}
       {preferences.showAlmeida && (
-        <div className="verse-translation rounded-md border border-[#E6DFD3] bg-[#F4EFE6]/70 px-4 py-3 dark:border-[#2A2723] dark:bg-[#171513]">
+        <div className="verse-translation rounded-md border border-[#E6DFD3] bg-[#F4EFE6]/70 px-3 py-2.5 sm:px-4 sm:py-3 dark:border-[#2A2723] dark:bg-[#171513]">
           <p
             className="font-editorial leading-relaxed text-[#1C1917] dark:text-[#EDE9E0]"
             style={{ fontSize: `${(1.0 * preferences.fontScale).toFixed(3)}rem` }}

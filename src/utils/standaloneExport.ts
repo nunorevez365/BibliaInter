@@ -18,7 +18,7 @@ export function generateStandaloneHtml(
 <html lang="pt" class="${preferences.theme === 'dark' ? 'dark' : ''}">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Manual Interlinear Bíblico — Ficheiro Único Offline</title>
 <style>
 :root {
@@ -50,6 +50,10 @@ html.dark {
   --highlight: #713F12;
 }
 * { box-sizing: border-box; }
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -63,36 +67,37 @@ header {
   position: sticky;
   top: 0;
   z-index: 20;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .header-inner, .toolbar-inner, main {
   max-width: 1140px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 16px;
 }
 .header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+  gap: 10px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   flex-wrap: wrap;
 }
 .brand {
   font-family: var(--font-serif);
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .toolbar {
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  padding: 12px 0;
+  padding: 10px 0;
 }
 .toolbar-inner {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 select, input[type="search"], button {
@@ -102,11 +107,13 @@ select, input[type="search"], button {
   background: var(--card);
   color: var(--ink);
   border-radius: 6px;
-  padding: 7px 11px;
+  padding: 8px 11px;
+  min-height: 40px;
+  max-width: 100%;
 }
 input[type="search"] {
-  flex: 1 1 220px;
-  min-width: 180px;
+  flex: 1 1 200px;
+  min-width: 150px;
 }
 button {
   cursor: pointer;

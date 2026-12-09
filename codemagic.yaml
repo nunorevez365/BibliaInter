@@ -10,6 +10,11 @@ workflows:
       - name: Instalar dependências Node.js
         script: |
           npm install --legacy-peer-deps
+      - name: Garantir Bíblia completa offline (66 livros / 1.189 capítulos)
+        script: |
+          if [ ! -f "public/bible/apocalipse.json" ]; then
+            node scripts/build-full-bible.mjs
+          fi
       - name: Compilar aplicação Web (Vite -> dist/)
         script: |
           npm run build
@@ -19,6 +24,25 @@ workflows:
             npx cap add android
           fi
           npx cap sync android
+      - name: Aplicar novo logotipo como ícone da APP Android
+        script: |
+          SRC_ICON="$CM_BUILD_DIR/public/app-icon.jpg"
+          RES_DIR="$CM_BUILD_DIR/android/app/src/main/res"
+          if [ -f "$SRC_ICON" ] && [ -d "$RES_DIR" ]; then
+            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+              DENSITY="${entry%%:*}"
+              REST="${entry#*:}"
+              LEGACY_SZ="${REST%%:*}"
+              FG_SZ="${REST#*:}"
+              OUT_DIR="$RES_DIR/mipmap-$DENSITY"
+              mkdir -p "$OUT_DIR"
+              sips -s format png -z "$LEGACY_SZ" "$LEGACY_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher.png" >/dev/null
+              sips -s format png -z "$LEGACY_SZ" "$LEGACY_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher_round.png" >/dev/null
+              sips -s format png -z "$FG_SZ" "$FG_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher_foreground.png" >/dev/null
+            done
+            mkdir -p "$RES_DIR/values"
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#162447</color>\n</resources>\n' > "$RES_DIR/values/ic_launcher_background.xml"
+          fi
       - name: Configurar SDK Android e aceitar licenças
         script: |
           ANDROID_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -48,6 +72,11 @@ workflows:
       - name: Instalar dependências Node.js
         script: |
           npm install --legacy-peer-deps
+      - name: Garantir Bíblia completa offline (66 livros / 1.189 capítulos)
+        script: |
+          if [ ! -f "public/bible/apocalipse.json" ]; then
+            node scripts/build-full-bible.mjs
+          fi
       - name: Compilar aplicação Web (Vite -> dist/)
         script: |
           npm run build
@@ -57,6 +86,25 @@ workflows:
             npx cap add android
           fi
           npx cap sync android
+      - name: Aplicar novo logotipo como ícone da APP Android
+        script: |
+          SRC_ICON="$CM_BUILD_DIR/public/app-icon.jpg"
+          RES_DIR="$CM_BUILD_DIR/android/app/src/main/res"
+          if [ -f "$SRC_ICON" ] && [ -d "$RES_DIR" ]; then
+            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+              DENSITY="${entry%%:*}"
+              REST="${entry#*:}"
+              LEGACY_SZ="${REST%%:*}"
+              FG_SZ="${REST#*:}"
+              OUT_DIR="$RES_DIR/mipmap-$DENSITY"
+              mkdir -p "$OUT_DIR"
+              sips -s format png -z "$LEGACY_SZ" "$LEGACY_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher.png" >/dev/null
+              sips -s format png -z "$LEGACY_SZ" "$LEGACY_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher_round.png" >/dev/null
+              sips -s format png -z "$FG_SZ" "$FG_SZ" "$SRC_ICON" --out "$OUT_DIR/ic_launcher_foreground.png" >/dev/null
+            done
+            mkdir -p "$RES_DIR/values"
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#162447</color>\n</resources>\n' > "$RES_DIR/values/ic_launcher_background.xml"
+          fi
       - name: Configurar SDK Android e aceitar licenças
         script: |
           ANDROID_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"

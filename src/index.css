@@ -29,6 +29,9 @@
     color: var(--paper-ink);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -36,11 +39,21 @@
     min-height: 100vh;
     background-color: var(--paper-bg);
     color: var(--paper-ink);
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   .dark body {
     letter-spacing: 0.01em;
   }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .font-editorial {
